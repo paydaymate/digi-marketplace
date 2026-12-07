@@ -1,0 +1,6 @@
+{
+  "name": "PromptBazaar",
+  "description": "P2P digital personal store and AI prompt marketplace to sell, auction, or swap music, documents, images, videos, and 2D/3D games with previews, watermarking, AdMob, and Pro membership.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
