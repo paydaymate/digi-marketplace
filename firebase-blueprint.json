@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated creator and buyer storefront profile with Stripe Pro membership status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Creator display name." },
+        "storeName": { "type": "string", "description": "Personal digital storefront name." },
+        "bio": { "type": "string", "description": "Storefront bio and specialties." },
+        "membershipTier": { "type": "string", "enum": ["FREE", "PRO"], "description": "Current membership tier." },
+        "stripeCustomerId": { "type": "string", "description": "Optional Stripe customer identifier." },
+        "stripeSubscriptionStatus": { "type": "string", "enum": ["NONE", "ACTIVE", "PAST_DUE", "CANCELED"], "description": "Stripe subscription status." },
+        "totalSalesCount": { "type": "integer", "description": "Completed sales count." },
+        "totalSwapsCount": { "type": "integer", "description": "Completed P2P swaps count." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "storeName", "bio", "membershipTier", "stripeSubscriptionStatus", "totalSalesCount", "totalSwapsCount", "createdAt", "updatedAt"]
+    },
+    "DigitalListing": {
+      "title": "DigitalListing",
+      "description": "Digital product listing supporting Buy Now, Live Auction, and P2P Swap across music, documents, images, videos, 2D/3D games, and AI prompts.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "sellerName": { "type": "string", "description": "Denormalized creator display name." },
+        "sellerStoreName": { "type": "string", "description": "Denormalized personal storefront name." },
+        "title": { "type": "string", "description": "Digital product title." },
+        "description": { "type": "string", "description": "Detailed asset description." },
+        "category": { "type": "string", "enum": ["MUSIC", "DOCUMENT", "IMAGE", "VIDEO", "GAME_2D", "GAME_3D", "AI_PROMPT"] },
+        "tradeMode": { "type": "string", "enum": ["BUY_NOW", "AUCTION", "SWAP", "HYBRID"] },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "DRAFT", "SOLD", "SWAPPED"] },
+        "priceCents": { "type": "integer", "description": "Fixed price or estimated valuation in cents." },
+        "minBidCents": { "type": "integer", "description": "Minimum starting auction bid in cents." },
+        "currentBidCents": { "type": "integer", "description": "Current highest auction bid in cents." },
+        "highestBidderId": { "type": "string", "description": "Optional UID of current highest bidder." },
+        "highestBidderName": { "type": "string", "description": "Optional name of current highest bidder." },
+        "bidCount": { "type": "integer", "description": "Total placed auction bids." },
+        "auctionEndsAtMillis": { "type": "integer", "description": "Epoch milliseconds when auction closes." },
+        "swapPreferences": { "type": "string", "description": "Desired swap categories or valuation notes." },
+        "aiGenerated": { "type": "boolean", "description": "True when generated via AI prompt module." },
+        "aiPromptUsed": { "type": "string", "description": "Prompt used for AI generation." },
+        "watermarked": { "type": "boolean", "description": "True when preview carries Digi Marketplace watermark." },
+        "previewDurationSec": { "type": "integer", "description": "Preview clip length in seconds (up to 30)." },
+        "previewSummary": { "type": "string", "description": "Public preview excerpt, music synth notation JSON, storyboard, or playable demo metadata." },
+        "fullContent": { "type": "string", "description": "Full digital deliverable content unlocked in buyer vault." },
+        "mediaFileName": { "type": "string", "description": "Uploaded or generated file name." },
+        "mediaMimeType": { "type": "string", "description": "MIME type of the digital product." },
+        "coverArtBase64": { "type": "string", "description": "Optional compact watermarked JPEG preview thumbnail." },
+        "buyerId": { "type": "string", "description": "Optional UID of buyer or swap recipient once completed." },
+        "swapOfferId": { "type": "string", "description": "Optional accepted swap offer ID linked to atomic swap completion." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["sellerId", "sellerName", "sellerStoreName", "title", "description", "category", "tradeMode", "visibility", "priceCents", "minBidCents", "currentBidCents", "bidCount", "auctionEndsAtMillis", "swapPreferences", "aiGenerated", "aiPromptUsed", "watermarked", "previewDurationSec", "previewSummary", "fullContent", "mediaFileName", "mediaMimeType", "createdAt", "updatedAt"]
+    },
+    "AuctionBid": {
+      "title": "AuctionBid",
+      "description": "Immutable auction bid record in listing bids subcollection.",
+      "type": "object",
+      "properties": {
+        "listingId": { "type": "string", "description": "Parent listing document ID." },
+        "listingSellerId": { "type": "string", "description": "Denormalized seller UID." },
+        "bidderId": { "type": "string", "description": "Bidder Firebase Auth UID." },
+        "bidderName": { "type": "string", "description": "Bidder display name." },
+        "amountCents": { "type": "integer", "description": "Bid amount in cents." },
+        "publicBid": { "type": "boolean", "description": "Marks bid visible on public auction history." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["listingId", "listingSellerId", "bidderId", "bidderName", "amountCents", "publicBid", "createdAt"]
+    },
+    "SwapOffer": {
+      "title": "SwapOffer",
+      "description": "Peer-to-peer barter/swap proposal exchanging one digital asset for another of equal, greater, or lesser value with optional cash balance.",
+      "type": "object",
+      "properties": {
+        "proposerId": { "type": "string", "description": "UID proposing the swap." },
+        "proposerName": { "type": "string", "description": "Display name of proposer." },
+        "recipientId": { "type": "string", "description": "UID of target listing owner." },
+        "recipientName": { "type": "string", "description": "Display name of target owner." },
+        "participantUids": { "type": "array", "description": "Bounded 2-element list [proposerId, recipientId] for scoped queries." },
+        "targetListingId": { "type": "string", "description": "Listing ID requested by proposer." },
+        "targetListingTitle": { "type": "string", "description": "Title of requested listing." },
+        "targetValueCents": { "type": "integer", "description": "Valuation of target item in cents." },
+        "offeredListingId": { "type": "string", "description": "Listing ID offered by proposer." },
+        "offeredListingTitle": { "type": "string", "description": "Title of offered listing." },
+        "offeredValueCents": { "type": "integer", "description": "Valuation of offered item in cents." },
+        "valueComparison": { "type": "string", "enum": ["EQUAL", "GREATER", "LESSER"], "description": "Relative value tier of offered item vs target item." },
+        "cashDifferenceCents": { "type": "integer", "description": "Cash adjustment in cents (+ proposer pays, - recipient pays)." },
+        "message": { "type": "string", "description": "Negotiation note between peers." },
+        "status": { "type": "string", "enum": ["PENDING", "COUNTERED", "ACCEPTED", "DECLINED", "CANCELLED"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["proposerId", "proposerName", "recipientId", "recipientName", "participantUids", "targetListingId", "targetListingTitle", "targetValueCents", "offeredListingId", "offeredListingTitle", "offeredValueCents", "valueComparison", "cashDifferenceCents", "message", "status", "createdAt", "updatedAt"]
+    },
+    "VaultItem": {
+      "title": "VaultItem",
+      "description": "Unlocked digital asset stored in a user's private library after purchase, auction win, swap, or creation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "listingId": { "type": "string", "description": "Source listing ID." },
+        "title": { "type": "string", "description": "Asset title." },
+        "category": { "type": "string", "enum": ["MUSIC", "DOCUMENT", "IMAGE", "VIDEO", "GAME_2D", "GAME_3D", "AI_PROMPT"] },
+        "acquiredVia": { "type": "string", "enum": ["PURCHASE", "AUCTION_WIN", "SWAP", "CREATED"] },
+        "pricePaidCents": { "type": "integer", "description": "Settlement amount in cents." },
+        "fullContent": { "type": "string", "description": "Full unlocked digital deliverable content." },
+        "mediaFileName": { "type": "string", "description": "Deliverable file name." },
+        "mediaMimeType": { "type": "string", "description": "Deliverable MIME type." },
+        "coverArtBase64": { "type": "string", "description": "Optional thumbnail preview." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "listingId", "title", "category", "acquiredVia", "pricePaidCents", "fullContent", "mediaFileName", "mediaMimeType", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user storefront profiles and Stripe Pro membership metadata."
+    },
+    "/users/{userId}/vault/{itemId}": {
+      "schema": { "$ref": "#/entities/VaultItem" },
+      "description": "Owner-isolated unlocked digital library of purchased, won, swapped, and created assets."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/DigitalListing" },
+      "description": "Publicly discoverable and seller-scoped digital asset listings."
+    },
+    "/listings/{listingId}/bids/{bidId}": {
+      "schema": { "$ref": "#/entities/AuctionBid" },
+      "description": "Immutable auction bid audit trail for each listing."
+    },
+    "/swap_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/SwapOffer" },
+      "description": "Participant-scoped P2P barter and swap proposals."
+    }
+  }
+}

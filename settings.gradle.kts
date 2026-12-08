@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "PromptBazaar"
+rootProject.name = "Digi Marketplace"
 
 include(":app")

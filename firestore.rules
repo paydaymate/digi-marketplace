@@ -1,0 +1,341 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.storeName is string && data.storeName.size() >= 2 && data.storeName.size() <= 60 &&
+             data.bio is string && data.bio.size() <= 300 &&
+             data.membershipTier in ['FREE', 'PRO'] &&
+             data.stripeSubscriptionStatus in ['NONE', 'ACTIVE', 'PAST_DUE', 'CANCELED'] &&
+             (!('stripeCustomerId' in data) || data.stripeCustomerId == null || (data.stripeCustomerId is string && data.stripeCustomerId.size() <= 128)) &&
+             data.totalSalesCount is int && data.totalSalesCount >= 0 && data.totalSalesCount <= 1000000 &&
+             data.totalSwapsCount is int && data.totalSwapsCount >= 0 && data.totalSwapsCount <= 1000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVaultItem(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.listingId is string && data.listingId.size() >= 1 && data.listingId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category in ['MUSIC', 'DOCUMENT', 'IMAGE', 'VIDEO', 'GAME_2D', 'GAME_3D', 'AI_PROMPT'] &&
+             data.acquiredVia in ['PURCHASE', 'AUCTION_WIN', 'SWAP', 'CREATED'] &&
+             data.pricePaidCents is int && data.pricePaidCents >= 0 && data.pricePaidCents <= 100000000 &&
+             data.fullContent is string && data.fullContent.size() <= 50000 &&
+             data.mediaFileName is string && data.mediaFileName.size() <= 200 &&
+             data.mediaMimeType is string && data.mediaMimeType.size() <= 100 &&
+             (!('coverArtBase64' in data) || data.coverArtBase64 == null || (data.coverArtBase64 is string && data.coverArtBase64.size() <= 250000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidListing(data) {
+      return data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128 &&
+             data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60 &&
+             data.sellerStoreName is string && data.sellerStoreName.size() >= 1 && data.sellerStoreName.size() <= 60 &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 100 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1000 &&
+             data.category in ['MUSIC', 'DOCUMENT', 'IMAGE', 'VIDEO', 'GAME_2D', 'GAME_3D', 'AI_PROMPT'] &&
+             data.tradeMode in ['BUY_NOW', 'AUCTION', 'SWAP', 'HYBRID'] &&
+             data.visibility in ['PUBLIC', 'DRAFT', 'SOLD', 'SWAPPED'] &&
+             data.priceCents is int && data.priceCents >= 0 && data.priceCents <= 100000000 &&
+             data.minBidCents is int && data.minBidCents >= 0 && data.minBidCents <= 100000000 &&
+             data.currentBidCents is int && data.currentBidCents >= 0 && data.currentBidCents <= 100000000 &&
+             (!('highestBidderId' in data) || data.highestBidderId == null || (data.highestBidderId is string && data.highestBidderId.size() <= 128)) &&
+             (!('highestBidderName' in data) || data.highestBidderName == null || (data.highestBidderName is string && data.highestBidderName.size() <= 60)) &&
+             data.bidCount is int && data.bidCount >= 0 && data.bidCount <= 100000 &&
+             data.auctionEndsAtMillis is int && data.auctionEndsAtMillis >= 0 &&
+             data.swapPreferences is string && data.swapPreferences.size() <= 300 &&
+             data.aiGenerated is bool &&
+             data.aiPromptUsed is string && data.aiPromptUsed.size() <= 1000 &&
+             data.watermarked is bool &&
+             data.previewDurationSec is int && data.previewDurationSec >= 0 && data.previewDurationSec <= 30 &&
+             data.previewSummary is string && data.previewSummary.size() <= 4000 &&
+             data.fullContent is string && data.fullContent.size() <= 50000 &&
+             data.mediaFileName is string && data.mediaFileName.size() <= 200 &&
+             data.mediaMimeType is string && data.mediaMimeType.size() <= 100 &&
+             (!('coverArtBase64' in data) || data.coverArtBase64 == null || (data.coverArtBase64 is string && data.coverArtBase64.size() <= 250000)) &&
+             (!('buyerId' in data) || data.buyerId == null || (data.buyerId is string && data.buyerId.size() <= 128)) &&
+             (!('swapOfferId' in data) || data.swapOfferId == null || (data.swapOfferId is string && data.swapOfferId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBid(data) {
+      return data.listingId is string && data.listingId.size() >= 1 && data.listingId.size() <= 128 &&
+             data.listingSellerId is string && data.listingSellerId.size() >= 1 && data.listingSellerId.size() <= 128 &&
+             data.bidderId is string && data.bidderId.size() >= 1 && data.bidderId.size() <= 128 &&
+             data.bidderName is string && data.bidderName.size() >= 1 && data.bidderName.size() <= 60 &&
+             data.amountCents is int && data.amountCents >= 1 && data.amountCents <= 100000000 &&
+             data.publicBid is bool && data.publicBid == true &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSwapOffer(data) {
+      return data.proposerId is string && data.proposerId.size() >= 1 && data.proposerId.size() <= 128 &&
+             data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 60 &&
+             data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+             data.recipientId != data.proposerId &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 60 &&
+             data.participantUids is list && data.participantUids.size() == 2 &&
+             data.proposerId in data.participantUids &&
+             data.recipientId in data.participantUids &&
+             data.targetListingId is string && data.targetListingId.size() >= 1 && data.targetListingId.size() <= 128 &&
+             data.targetListingTitle is string && data.targetListingTitle.size() >= 1 && data.targetListingTitle.size() <= 100 &&
+             data.targetValueCents is int && data.targetValueCents >= 0 && data.targetValueCents <= 100000000 &&
+             data.offeredListingId is string && data.offeredListingId.size() >= 1 && data.offeredListingId.size() <= 128 &&
+             data.offeredListingId != data.targetListingId &&
+             data.offeredListingTitle is string && data.offeredListingTitle.size() >= 1 && data.offeredListingTitle.size() <= 100 &&
+             data.offeredValueCents is int && data.offeredValueCents >= 0 && data.offeredValueCents <= 100000000 &&
+             data.valueComparison in ['EQUAL', 'GREATER', 'LESSER'] &&
+             data.cashDifferenceCents is int && data.cashDifferenceCents >= -100000000 && data.cashDifferenceCents <= 100000000 &&
+             data.message is string && data.message.size() <= 400 &&
+             data.status in ['PENDING', 'COUNTERED', 'ACCEPTED', 'DECLINED', 'CANCELLED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION: USERS (Owner-Isolated Profile & Membership) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().membershipTier == 'FREE' &&
+                       incoming().stripeSubscriptionStatus == 'NONE' &&
+                       incoming().totalSalesCount == 0 &&
+                       incoming().totalSwapsCount == 0 &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'storeName', 'bio', 'membershipTier', 'stripeSubscriptionStatus', 'totalSalesCount', 'totalSwapsCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'storeName', 'bio', 'membershipTier', 'stripeCustomerId', 'stripeSubscriptionStatus', 'totalSalesCount', 'totalSwapsCount', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Update storefront profile info
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'storeName', 'bio', 'updatedAt']) ||
+                         // Action 2: Increment sales/swaps counters
+                         incoming().diff(existing()).affectedKeys().hasOnly(['totalSalesCount', 'totalSwapsCount', 'updatedAt']) ||
+                         // Action 3: Sync membership tier status
+                         incoming().diff(existing()).affectedKeys().hasOnly(['membershipTier', 'stripeSubscriptionStatus', 'stripeCustomerId', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- SUBCOLLECTION: USER VAULT (Unlocked Digital Assets) ---
+      match /vault/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'listingId', 'title', 'category', 'acquiredVia', 'pricePaidCents', 'fullContent', 'mediaFileName', 'mediaMimeType', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'listingId', 'title', 'category', 'acquiredVia', 'pricePaidCents', 'fullContent', 'mediaFileName', 'mediaMimeType', 'coverArtBase64', 'createdAt', 'updatedAt']) &&
+                         isValidVaultItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidVaultItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().listingId == existing().listingId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'fullContent', 'coverArtBase64', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+    }
+
+    // --- COLLECTION: DIGITAL ASSET LISTINGS ---
+    match /listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) &&
+                    (existing().visibility == 'PUBLIC' || existing().sellerId == request.auth.uid || existing().buyerId == request.auth.uid);
+
+      // Enforces visibility or ownership directly in rule (client must filter by visibility == 'PUBLIC' or sellerId == uid)
+      allow list: if isSignedIn() &&
+                     (resource.data.visibility == 'PUBLIC' || resource.data.sellerId == request.auth.uid || resource.data.buyerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       incoming().sellerId == request.auth.uid &&
+                       incoming().visibility in ['PUBLIC', 'DRAFT'] &&
+                       incoming().bidCount == 0 &&
+                       incoming().currentBidCents == 0 &&
+                       !('buyerId' in incoming()) &&
+                       !('swapOfferId' in incoming()) &&
+                       incoming().keys().hasAll(['sellerId', 'sellerName', 'sellerStoreName', 'title', 'description', 'category', 'tradeMode', 'visibility', 'priceCents', 'minBidCents', 'currentBidCents', 'bidCount', 'auctionEndsAtMillis', 'swapPreferences', 'aiGenerated', 'aiPromptUsed', 'watermarked', 'previewDurationSec', 'previewSummary', 'fullContent', 'mediaFileName', 'mediaMimeType', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sellerId', 'sellerName', 'sellerStoreName', 'title', 'description', 'category', 'tradeMode', 'visibility', 'priceCents', 'minBidCents', 'currentBidCents', 'highestBidderId', 'highestBidderName', 'bidCount', 'auctionEndsAtMillis', 'swapPreferences', 'aiGenerated', 'aiPromptUsed', 'watermarked', 'previewDurationSec', 'previewSummary', 'fullContent', 'mediaFileName', 'mediaMimeType', 'coverArtBase64', 'buyerId', 'swapOfferId', 'createdAt', 'updatedAt']) &&
+                       isValidListing(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       isValidListing(incoming()) &&
+                       incoming().sellerId == existing().sellerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       // Terminal state lock: once SOLD or SWAPPED, listing cannot be modified
+                       !(existing().visibility in ['SOLD', 'SWAPPED']) &&
+                       (
+                         // Action 1: Seller edits listing metadata
+                         (
+                           existing().sellerId == request.auth.uid &&
+                           incoming().visibility in ['PUBLIC', 'DRAFT'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'priceCents', 'minBidCents', 'swapPreferences', 'visibility', 'coverArtBase64', 'updatedAt'])
+                         ) ||
+                         // Action 2: Buyer places higher bid on active auction
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           existing().tradeMode in ['AUCTION', 'HYBRID'] &&
+                           existing().sellerId != request.auth.uid &&
+                           incoming().highestBidderId == request.auth.uid &&
+                           incoming().currentBidCents > existing().currentBidCents &&
+                           incoming().currentBidCents >= existing().minBidCents &&
+                           incoming().bidCount == existing().bidCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['currentBidCents', 'highestBidderId', 'highestBidderName', 'bidCount', 'updatedAt'])
+                         ) ||
+                         // Action 3: Buyer purchases via Buy Now
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           existing().tradeMode in ['BUY_NOW', 'HYBRID'] &&
+                           existing().sellerId != request.auth.uid &&
+                           incoming().buyerId == request.auth.uid &&
+                           incoming().visibility == 'SOLD' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['buyerId', 'visibility', 'updatedAt'])
+                         ) ||
+                         // Action 4: Atomic P2P Swap completion verified against accepted swap_offer via getAfter
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           incoming().visibility == 'SWAPPED' &&
+                           incoming().buyerId is string && incoming().buyerId.size() >= 1 &&
+                           incoming().buyerId != existing().sellerId &&
+                           incoming().swapOfferId is string && isValidId(incoming().swapOfferId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['buyerId', 'visibility', 'swapOfferId', 'updatedAt']) &&
+                           getAfter(/databases/$(database)/documents/swap_offers/$(incoming().swapOfferId)).data.status == 'ACCEPTED' &&
+                           request.auth.uid in getAfter(/databases/$(database)/documents/swap_offers/$(incoming().swapOfferId)).data.participantUids &&
+                           (
+                             getAfter(/databases/$(database)/documents/swap_offers/$(incoming().swapOfferId)).data.targetListingId == listingId ||
+                             getAfter(/databases/$(database)/documents/swap_offers/$(incoming().swapOfferId)).data.offeredListingId == listingId
+                           )
+                         )
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       existing().sellerId == request.auth.uid &&
+                       !(existing().visibility in ['SOLD', 'SWAPPED']);
+
+      // --- SUBCOLLECTION: IMMUTABLE AUCTION BIDS ---
+      match /bids/{bidId} {
+        allow get: if isSignedIn() && isValidId(listingId) && isValidId(bidId) &&
+                      (existing().publicBid == true || existing().bidderId == request.auth.uid || existing().listingSellerId == request.auth.uid);
+
+        allow list: if isSignedIn() && isValidId(listingId) &&
+                       (resource.data.publicBid == true || resource.data.bidderId == request.auth.uid || resource.data.listingSellerId == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(listingId) &&
+                         isValidId(bidId) &&
+                         incoming().listingId == listingId &&
+                         incoming().bidderId == request.auth.uid &&
+                         incoming().listingSellerId != request.auth.uid &&
+                         incoming().keys().hasAll(['listingId', 'listingSellerId', 'bidderId', 'bidderName', 'amountCents', 'publicBid', 'createdAt']) &&
+                         incoming().keys().hasOnly(['listingId', 'listingSellerId', 'bidderId', 'bidderName', 'amountCents', 'publicBid', 'createdAt']) &&
+                         isValidBid(incoming()) &&
+                         exists(/databases/$(database)/documents/listings/$(listingId));
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- COLLECTION: P2P SWAP OFFERS ---
+    match /swap_offers/{offerId} {
+      allow get: if isSignedIn() && isValidId(offerId) &&
+                    request.auth.uid in existing().participantUids;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in resource.data.participantUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(offerId) &&
+                       incoming().proposerId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['proposerId', 'proposerName', 'recipientId', 'recipientName', 'participantUids', 'targetListingId', 'targetListingTitle', 'targetValueCents', 'offeredListingId', 'offeredListingTitle', 'offeredValueCents', 'valueComparison', 'cashDifferenceCents', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['proposerId', 'proposerName', 'recipientId', 'recipientName', 'participantUids', 'targetListingId', 'targetListingTitle', 'targetValueCents', 'offeredListingId', 'offeredListingTitle', 'offeredValueCents', 'valueComparison', 'cashDifferenceCents', 'message', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidSwapOffer(incoming()) &&
+                       exists(/databases/$(database)/documents/listings/$(incoming().targetListingId)) &&
+                       get(/databases/$(database)/documents/listings/$(incoming().targetListingId)).data.sellerId == incoming().recipientId &&
+                       exists(/databases/$(database)/documents/listings/$(incoming().offeredListingId)) &&
+                       get(/databases/$(database)/documents/listings/$(incoming().offeredListingId)).data.sellerId == request.auth.uid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(offerId) &&
+                       isValidSwapOffer(incoming()) &&
+                       request.auth.uid in existing().participantUids &&
+                       incoming().proposerId == existing().proposerId &&
+                       incoming().recipientId == existing().recipientId &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().targetListingId == existing().targetListingId &&
+                       incoming().offeredListingId == existing().offeredListingId &&
+                       incoming().createdAt == existing().createdAt &&
+                       // Terminal state lock: once ACCEPTED, DECLINED, or CANCELLED, offer is locked
+                       !(existing().status in ['ACCEPTED', 'DECLINED', 'CANCELLED']) &&
+                       (
+                         // Action 1: Recipient accepts, declines, or counters pending offer
+                         (
+                           request.auth.uid == existing().recipientId &&
+                           existing().status in ['PENDING', 'COUNTERED'] &&
+                           incoming().status in ['ACCEPTED', 'DECLINED', 'COUNTERED'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cashDifferenceCents', 'message', 'updatedAt'])
+                         ) ||
+                         // Action 2: Proposer cancels pending offer or responds to counter-offer
+                         (
+                           request.auth.uid == existing().proposerId &&
+                           existing().status in ['PENDING', 'COUNTERED'] &&
+                           incoming().status in ['CANCELLED', 'ACCEPTED', 'DECLINED', 'PENDING'] &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cashDifferenceCents', 'message', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+  }
+}
