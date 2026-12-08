@@ -1,0 +1,157 @@
+name: Build Signed APK & AAB
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Choose auto, release, or debug"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - release
+          - debug
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Signed Android APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
+            keytool -genkeypair -noprompt \
+              -storetype JKS \
+              -keystore "$GITHUB_WORKSPACE/debug.keystore" \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Configure runtime secrets
+        env:
+          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+          STRIPE_BACKEND_URL: ${{ secrets.STRIPE_BACKEND_URL }}
+        run: |
+          if [ -n "$STRIPE_PUBLISHABLE_KEY" ] || [ -n "$STRIPE_BACKEND_URL" ]; then
+            : > .env
+            if [ -n "$STRIPE_PUBLISHABLE_KEY" ]; then
+              printf 'STRIPE_PUBLISHABLE_KEY=%s\n' "$STRIPE_PUBLISHABLE_KEY" >> .env
+            fi
+            if [ -n "$STRIPE_BACKEND_URL" ]; then
+              printf 'STRIPE_BACKEND_URL=%s\n' "$STRIPE_BACKEND_URL" >> .env
+            fi
+          fi
+
+      - name: Determine signing mode
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ secrets.KEYSTORE_ALIAS }}
+          REQUESTED_TYPE: ${{ github.event.inputs.build_type || 'auto' }}
+        run: |
+          set -e
+
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            HAS_RELEASE_SECRETS=true
+          else
+            HAS_RELEASE_SECRETS=false
+          fi
+
+          if [ "$REQUESTED_TYPE" = "release" ] && [ "$HAS_RELEASE_SECRETS" != "true" ]; then
+            echo "::error::Missing KEYSTORE_BASE64, STORE_PASSWORD, or KEY_PASSWORD."
+            exit 1
+          fi
+
+          if [ "$REQUESTED_TYPE" = "debug" ] || [ "$HAS_RELEASE_SECRETS" != "true" ]; then
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/my-upload-key.jks"
+
+            if [ -n "$KEYSTORE_ALIAS" ]; then
+              echo "key_alias=$KEYSTORE_ALIAS" >> "$GITHUB_OUTPUT"
+            else
+              echo "key_alias=upload" >> "$GITHUB_OUTPUT"
+            fi
+
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APK and AAB
+        if: steps.signing.outputs.mode == 'release'
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_ALIAS: ${{ steps.signing.outputs.key_alias }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease :app:bundleRelease --no-daemon
+
+      - name: Build debug APK and AAB
+        if: steps.signing.outputs.mode == 'debug'
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:bundleDebug --no-daemon
+
+      - name: Prepare downloadable artifacts
+        run: |
+          mkdir -p dist-artifacts
+          if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
+            cp app/build/outputs/apk/release/app-release.apk dist-artifacts/digi-marketplace-release-signed.apk
+            cp app/build/outputs/bundle/release/app-release.aab dist-artifacts/digi-marketplace-release-signed.aab
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk dist-artifacts/digi-marketplace-debug-signed.apk
+            cp app/build/outputs/bundle/debug/app-debug.aab dist-artifacts/digi-marketplace-debug-signed.aab
+          fi
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: digi-marketplace-${{ steps.signing.outputs.mode }}-apk
+          path: dist-artifacts/*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: digi-marketplace-${{ steps.signing.outputs.mode }}-aab
+          path: dist-artifacts/*.aab
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Clean up sensitive files
+        if: always()
+        run: |
+          rm -f "$GITHUB_WORKSPACE/my-upload-key.jks"
+          rm -f "$GITHUB_WORKSPACE/.env"
+          rm -f "$GITHUB_WORKSPACE/debug.keystore"
