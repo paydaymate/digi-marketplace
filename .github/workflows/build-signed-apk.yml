@@ -155,3 +155,16 @@ jobs:
           rm -f "$GITHUB_WORKSPACE/my-upload-key.jks"
           rm -f "$GITHUB_WORKSPACE/.env"
           rm -f "$GITHUB_WORKSPACE/debug.keystore"
+uses: actions/checkout@v4
+
+
+
+
+
+
+
+
+
+
+
+
